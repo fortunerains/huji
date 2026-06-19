@@ -693,11 +693,7 @@ class VideoUtils {
     );
 
     if (!result.isSuccess) {
-      throw FFmpegExecutionException(
-        '视频裁剪失败',
-        command,
-        details: result.output,
-      );
+      throw FFmpegExecutionException('视频裁剪失败', command, details: result.output);
     }
 
     _logger.i('视频裁剪成功: $outputFile');
@@ -827,11 +823,7 @@ class VideoUtils {
     );
 
     if (!result.isSuccess) {
-      throw FFmpegExecutionException(
-        '视频缩放失败',
-        command,
-        details: result.output,
-      );
+      throw FFmpegExecutionException('视频缩放失败', command, details: result.output);
     }
 
     _logger.i('视频缩放成功: $outputFile');
@@ -882,6 +874,8 @@ class VideoUtils {
       'scale=$width:-1',
       '-q:v',
       quality.toString(),
+      '-update',
+      '1',
       '-y',
       outputPath,
     ].join(' ');

@@ -5,6 +5,7 @@ import 'package:huji_app/services/storage_service.dart' show storage;
 import 'package:huji_app/api/models/autoclip/video_models.dart';
 import 'package:huji_app/models/video.dart';
 import 'package:huji_app/utils/clip_config_codec.dart';
+import 'package:huji_app/utils/logger_utils.dart';
 import 'package:huji_app/utils/video_utils.dart';
 import 'package:uuid/uuid.dart';
 
@@ -21,13 +22,17 @@ Future<RawVideoRecord> createRawVideoRecord(
   // 只有在已有视频模式下才生成缩略图
   if (clipMode == ClipMode.existingVideo) {
     final appCacheDir = storage.getApplicationDocumentsDirectory();
-    thumbnailPath = await VideoUtils.generateVideoThumbnail(
-      videoPath!,
-      dirPath: path.join(
-        appCacheDir.path,
-        'raw_${DateTime.now().millisecondsSinceEpoch}',
-      ),
-    );
+    try {
+      thumbnailPath = await VideoUtils.generateVideoThumbnail(
+        videoPath!,
+        dirPath: path.join(
+          appCacheDir.path,
+          'raw_${DateTime.now().millisecondsSinceEpoch}',
+        ),
+      );
+    } catch (e, stackTrace) {
+      AppLogger().w('生成视频缩略图失败，继续创建剪辑记录: $e', e, stackTrace);
+    }
   }
 
   final rawRecord = RawVideoRecord(

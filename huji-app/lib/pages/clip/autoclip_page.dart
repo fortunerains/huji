@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:chewie/chewie.dart';
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:huji_app/api/api_manager.dart';
@@ -12,6 +13,7 @@ import 'package:huji_app/constants/app_setting_constants.dart';
 import 'package:huji_app/models/task.dart';
 import 'package:huji_app/models/upload.dart';
 import 'package:huji_app/models/video.dart';
+import 'package:huji_app/pages/clip/apple_clip_style.dart';
 import 'package:huji_app/pages/clip/autoclip_config_widget.dart';
 import 'package:huji_app/pages/clip/record_and_clip_page.dart';
 import 'package:huji_app/router/app_router.dart';
@@ -63,9 +65,8 @@ class _VideoEditConfigPageState extends State<VideoEditConfigPage> {
   );
 
   VideoPlayerController? videoPlayerController;
-  late ChewieController chewieController;
-  late Chewie playerWidget;
-  String? _currentPath;
+  ChewieController? chewieController;
+  Chewie? playerWidget;
   bool _isInitialized = false;
   late RawVideoRecord rawRecord;
 
@@ -123,20 +124,19 @@ class _VideoEditConfigPageState extends State<VideoEditConfigPage> {
   }
 
   void initPlayer(String path) {
-    if (videoPlayerController == null) {
-      videoPlayerController = VideoPlayerController.file(File(path));
-    } else {
-      videoPlayerController?.dispose();
-      videoPlayerController = VideoPlayerController.file(File(path));
-    }
+    chewieController?.dispose();
+    videoPlayerController?.dispose();
+
+    videoPlayerController = VideoPlayerController.file(File(path));
     chewieController = ChewieController(
       videoPlayerController: videoPlayerController!,
       autoPlay: false,
       looping: false,
     );
 
-    playerWidget = Chewie(controller: chewieController);
+    playerWidget = Chewie(controller: chewieController!);
     videoPlayerController!.initialize().then((_) {
+      if (!mounted) return;
       setState(() {
         _isInitialized = true;
       });
@@ -147,6 +147,7 @@ class _VideoEditConfigPageState extends State<VideoEditConfigPage> {
   void dispose() {
     _uploadThrottler.dispose();
     _localClipThrottler.dispose();
+    chewieController?.dispose();
     videoPlayerController?.dispose();
     super.dispose();
   }
@@ -188,6 +189,12 @@ class _VideoEditConfigPageState extends State<VideoEditConfigPage> {
       return;
     }
 
+    final selectedVideoFile = await _getSelectedVideoFileOrNotify();
+    if (selectedVideoFile == null) {
+      return;
+    }
+    if (!mounted) return;
+
     // 已有视频剪辑的云端处理
     setState(() {
       isProcessing = true;
@@ -195,24 +202,19 @@ class _VideoEditConfigPageState extends State<VideoEditConfigPage> {
     });
 
     try {
-      if (rawRecord.filePath == null) {
-        _showSnackBar('视频文件路径为空');
-        return;
-      }
-      final file = File(rawRecord.filePath!);
-      final fileName = file.path.split('/').last;
+      final fileName = selectedVideoFile.path.split('/').last;
 
       VideoClipConfigReqVo config = configValues;
 
       UploadTask uploadTask = await MultipartUploader().createUploadTask(
-        filePath: rawRecord.filePath!,
+        filePath: selectedVideoFile.path,
         fileName: fileName,
       );
 
       final clipTask = VideoClipTask(
         id: Uuid().v4(),
         name: fileName,
-        videoPath: rawRecord.filePath!,
+        videoPath: selectedVideoFile.path,
         outputPath: '',
         clipConfig: config,
         image: rawRecord.thumbnailPath,
@@ -278,6 +280,23 @@ class _VideoEditConfigPageState extends State<VideoEditConfigPage> {
     );
   }
 
+  Future<File?> _getSelectedVideoFileOrNotify() async {
+    final filePath = rawRecord.filePath;
+    if (filePath == null || filePath.isEmpty) {
+      _showSnackBar('请先选择视频文件');
+      return null;
+    }
+
+    final file = File(filePath);
+    if (!await file.exists()) {
+      if (!mounted) return null;
+      _showSnackBar('视频文件不存在或无法访问');
+      return null;
+    }
+
+    return file;
+  }
+
   /// 执行本地视频剪辑
   Future<void> _runLocalVideoClip() async {
     // 根据选择的类型执行不同的操作
@@ -286,13 +305,19 @@ class _VideoEditConfigPageState extends State<VideoEditConfigPage> {
       return;
     }
 
+    final selectedVideoFile = await _getSelectedVideoFileOrNotify();
+    if (selectedVideoFile == null) {
+      return;
+    }
+    if (!mounted) return;
+
     // 已有视频剪辑的本地处理
     try {
       setState(() {
         isLocalProcessing = true;
       });
 
-      _currentLocalTask = await _startLocalClipTask();
+      _currentLocalTask = await _startLocalClipTask(selectedVideoFile);
 
       // 显示成功提示
       _showSnackBar('本地视频剪辑任务已创建，正在跳转到任务页面...');
@@ -313,13 +338,15 @@ class _VideoEditConfigPageState extends State<VideoEditConfigPage> {
   }
 
   /// 启动本地剪辑任务
-  Future<VideoSegmentDetectTask> _startLocalClipTask() async {
+  Future<VideoSegmentDetectTask> _startLocalClipTask(
+    File selectedVideoFile,
+  ) async {
     final taskId = Uuid().v4();
     EdittingVideoRecord edittingRecord = EdittingVideoRecord(
       id: Uuid().v4(),
       processStatus: LocalVideoProcessStatusEnum.processing,
       sportType: rawRecord.sportType,
-      filePath: rawRecord.filePath,
+      filePath: selectedVideoFile.path,
       thumbnailPath: rawRecord.thumbnailPath,
       clipMode: rawRecord.clipMode,
       allMatchSegments: [],
@@ -327,7 +354,7 @@ class _VideoEditConfigPageState extends State<VideoEditConfigPage> {
     );
 
     final videoBaseInfo = await VideoUtils.getVideoBaseInfo(
-      rawRecord.filePath!,
+      selectedVideoFile.path,
     );
 
     await LocalVideoStorage().add(edittingRecord);
@@ -338,9 +365,9 @@ class _VideoEditConfigPageState extends State<VideoEditConfigPage> {
       name: '本地视频剪辑',
       image: rawRecord.thumbnailPath,
       createdAt: DateTime.now().millisecondsSinceEpoch,
-      videoPath: rawRecord.filePath!,
+      videoPath: selectedVideoFile.path,
       sportType: rawRecord.sportType,
-      clipConfig: rawRecord.videoClipConfigReqVo,
+      clipConfig: configValues,
       frameStreamId: null,
       detectedTime: _currentLocalTask?.detectedTime ?? 0.0,
     );
@@ -353,12 +380,16 @@ class _VideoEditConfigPageState extends State<VideoEditConfigPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: Colors.white,
+      backgroundColor: ClipAppleStyle.pageBackground,
       appBar: AppBar(
-        backgroundColor: Colors.white,
+        backgroundColor: ClipAppleStyle.pageBackground,
         elevation: 0,
+        scrolledUnderElevation: 0,
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back, color: Colors.black87),
+          icon: const Icon(
+            CupertinoIcons.chevron_back,
+            color: ClipAppleStyle.primaryBlue,
+          ),
           onPressed: () {
             Throttles.throttle(
               'autoclip_back',
@@ -367,307 +398,320 @@ class _VideoEditConfigPageState extends State<VideoEditConfigPage> {
             );
           },
         ),
-        title: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Text(
-              _getSportTypeTitle(),
-              style: const TextStyle(
-                color: Colors.black87,
-                fontWeight: FontWeight.bold,
-                fontSize: 20,
-              ),
-            ),
-          ],
+        title: Text(
+          _getSportTypeTitle(),
+          style: const TextStyle(
+            color: ClipAppleStyle.label,
+            fontWeight: FontWeight.w600,
+            fontSize: 17,
+          ),
         ),
-        actions: [SizedBox(width: 16, height: 10)],
-        centerTitle: false,
+        centerTitle: true,
       ),
       body: Column(
         children: [
-          // 固定的视频预览区域
           if (rawRecord.clipMode == ClipMode.existingVideo)
-            Padding(
-              padding: const EdgeInsets.all(16.0),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  // 视频预览卡片
-                  Container(
-                    decoration: BoxDecoration(
-                      border: Border.all(
-                        color: Colors.grey[300]!,
-                        style: BorderStyle.solid,
-                        width: 2,
-                      ),
-                      borderRadius: BorderRadius.circular(16),
-                      color: Colors.grey[100],
-                    ),
-                    child: Stack(
-                      children: [
-                        ClipRRect(
-                          borderRadius: BorderRadius.circular(14),
-                          child: AspectRatio(
-                            aspectRatio: 16 / 9,
-                            child: (_isInitialized
-                                ? playerWidget
-                                : _buildPlaceholder()),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                  if (_currentPath != null)
-                    Padding(
-                      padding: const EdgeInsets.all(8.0),
-                      child: Text(
-                        '当前文件: $_currentPath',
-                        style: const TextStyle(fontSize: 12),
-                      ),
-                    ),
-                ],
-              ),
-            ),
-          // 固定的选项区域
+            _buildVideoPreviewSection()
+          else
+            _buildRecordingModeHeader(),
           Expanded(
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16.0),
-              child: Container(
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: Colors.grey[300]!),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black12,
-                      blurRadius: 8,
-                      offset: Offset(0, 2),
-                    ),
-                  ],
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    // 使用动态配置组件
-                    Expanded(
-                      child: VideoConfigWidget(
-                        sportType: rawRecord.sportType,
-                        initialValues: configValues,
-                        onConfigChanged: _onConfigChanged,
-                      ),
-                    ),
-                  ],
-                ),
+            child: VideoConfigWidget(
+              sportType: rawRecord.sportType,
+              initialValues: configValues,
+              onConfigChanged: _onConfigChanged,
+            ),
+          ),
+          _buildBottomActionBar(),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildVideoPreviewSection() {
+    final fileName = rawRecord.filePath?.split('/').last ?? '未选择视频';
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          DecoratedBox(
+            decoration: BoxDecoration(
+              color: Colors.black,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: ClipAppleStyle.separator),
+            ),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(13),
+              child: AspectRatio(
+                aspectRatio: 16 / 9,
+                child: _isInitialized && playerWidget != null
+                    ? playerWidget!
+                    : _buildPlaceholder(),
               ),
             ),
           ),
-          const SizedBox(height: 16),
-          // 固定在底部的裁剪按钮
-          Container(
-            padding: const EdgeInsets.all(16.0),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black12,
-                  blurRadius: 8,
-                  offset: Offset(0, -2),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              const IosIconBadge(
+                icon: Icons.movie_creation_rounded,
+                color: ClipAppleStyle.primaryBlue,
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  fileName,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: ClipAppleStyle.captionStyle.copyWith(
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
-              ],
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                // 状态显示（在按钮上方）
-                if (isUploading || isProcessing)
-                  Container(
-                    padding: const EdgeInsets.all(16),
-                    margin: const EdgeInsets.only(bottom: 16),
-                    decoration: BoxDecoration(
-                      color: Colors.blue[50],
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: Colors.blue[200]!),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            const CircularProgressIndicator(),
-                            const SizedBox(width: 16),
-                            Expanded(
-                              child: Text(
-                                isUploading
-                                    ? uploadStatus ?? ''
-                                    : processStatus ?? '',
-                                style: const TextStyle(fontSize: 16),
-                              ),
-                            ),
-                          ],
-                        ),
-                        if (isUploading && uploadProgress > 0)
-                          Padding(
-                            padding: const EdgeInsets.only(top: 8.0),
-                            child: LinearProgressIndicator(
-                              value: uploadProgress,
-                              backgroundColor: Colors.grey[300],
-                              valueColor: const AlwaysStoppedAnimation<Color>(
-                                Colors.blue,
-                              ),
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
-                // 按钮区域
-                if (_isLoadingSettings)
-                  const Center(
-                    child: Padding(
-                      padding: EdgeInsets.all(16.0),
-                      child: CircularProgressIndicator(),
-                    ),
-                  )
-                else
-                  Row(
-                    children: [
-                      // 云端剪辑按钮（根据设置显示）
-                      if (_enableCloudClip) ...[
-                        Expanded(
-                          child: SizedBox(
-                            height: 56,
-                            child: ElevatedButton(
-                              style: ElevatedButton.styleFrom(
-                                backgroundColor: Colors.deepPurple,
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(16),
-                                ),
-                                padding: EdgeInsets.zero,
-                              ),
-                              onPressed: (isUploading || isProcessing)
-                                  ? null
-                                  : () {
-                                      _uploadThrottler.call(() {
-                                        _uploadAndProcessVideo();
-                                      });
-                                    },
-                              child: ClipRRect(
-                                borderRadius: BorderRadius.circular(16),
-                                child: Stack(
-                                  children: [
-                                    Center(
-                                      child: Text(
-                                        isUploading
-                                            ? '上传中...'
-                                            : isProcessing
-                                            ? '处理中...'
-                                            : rawRecord.clipMode ==
-                                                  ClipMode.recordAndClip
-                                            ? '边拍边剪(云端)'
-                                            : '云端剪辑',
-                                        style: const TextStyle(
-                                          fontSize: 16,
-                                          color: Colors.white,
-                                        ),
-                                      ),
-                                    ),
-                                    // 右上角标签
-                                    Positioned(
-                                      top: 4,
-                                      right: 4,
-                                      child: Container(
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 6,
-                                          vertical: 2,
-                                        ),
-                                        decoration: BoxDecoration(
-                                          color: Colors.orange,
-                                          borderRadius: BorderRadius.circular(
-                                            8,
-                                          ),
-                                          boxShadow: [
-                                            BoxShadow(
-                                              color: Colors.black.withValues(
-                                                alpha: 0.2,
-                                              ),
-                                              blurRadius: 4,
-                                              offset: const Offset(0, 2),
-                                            ),
-                                          ],
-                                        ),
-                                        child: const Text(
-                                          '更快更准',
-                                          style: TextStyle(
-                                            fontSize: 10,
-                                            color: Colors.white,
-                                            fontWeight: FontWeight.bold,
-                                          ),
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                      ],
-                      // 本地剪辑按钮
-                      Expanded(
-                        child: SizedBox(
-                          height: 56,
-                          child: ElevatedButton(
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: Colors.green,
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(16),
-                              ),
-                            ),
-                            onPressed: (isUploading || isProcessing)
-                                ? null
-                                : () {
-                                    _localClipThrottler.call(() {
-                                      _runLocalVideoClip();
-                                    });
-                                  },
-                            child: Text(
-                              isLocalProcessing
-                                  ? '处理中...'
-                                  : rawRecord.clipMode == ClipMode.recordAndClip
-                                  ? '边拍边剪(本地)'
-                                  : '本地剪辑',
-                              style: const TextStyle(
-                                fontSize: 16,
-                                color: Colors.white,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-              ],
-            ),
+              ),
+            ],
           ),
         ],
       ),
     );
   }
 
+  Widget _buildRecordingModeHeader() {
+    return IosGroupedSection(
+      margin: const EdgeInsets.fromLTRB(16, 8, 16, 14),
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+          child: Row(
+            children: [
+              const IosIconBadge(
+                icon: Icons.videocam_rounded,
+                color: ClipAppleStyle.purple,
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: const [
+                    Text('边拍边剪', style: ClipAppleStyle.headlineStyle),
+                    SizedBox(height: 3),
+                    Text(
+                      '开始后会打开相机并实时识别比赛回合。',
+                      style: ClipAppleStyle.captionStyle,
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildBottomActionBar() {
+    final isBusy = isUploading || isProcessing || isLocalProcessing;
+
+    return SafeArea(
+      top: false,
+      child: DecoratedBox(
+        decoration: const BoxDecoration(
+          color: Colors.white,
+          border: Border(
+            top: BorderSide(color: ClipAppleStyle.separator, width: 0.5),
+          ),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (isUploading || isProcessing || isLocalProcessing)
+                _buildProcessingStatus(),
+              if (_isLoadingSettings)
+                const Padding(
+                  padding: EdgeInsets.all(12),
+                  child: CupertinoActivityIndicator(radius: 12),
+                )
+              else
+                Row(
+                  children: [
+                    if (_enableCloudClip) ...[
+                      Expanded(
+                        child: _buildActionButton(
+                          title: isUploading
+                              ? '上传中'
+                              : isProcessing
+                              ? '处理中'
+                              : rawRecord.clipMode == ClipMode.recordAndClip
+                              ? '云端边拍'
+                              : '云端剪辑',
+                          badge: '更快',
+                          icon: Icons.cloud_upload_rounded,
+                          color: ClipAppleStyle.purple,
+                          disabled: isBusy,
+                          onPressed: () {
+                            _uploadThrottler.call(_uploadAndProcessVideo);
+                          },
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                    ],
+                    Expanded(
+                      child: _buildActionButton(
+                        title: isLocalProcessing
+                            ? '创建中'
+                            : rawRecord.clipMode == ClipMode.recordAndClip
+                            ? '本地边拍'
+                            : '本地剪辑',
+                        icon: Icons.offline_bolt_rounded,
+                        color: ClipAppleStyle.green,
+                        disabled: isBusy,
+                        onPressed: () {
+                          _localClipThrottler.call(_runLocalVideoClip);
+                        },
+                      ),
+                    ),
+                  ],
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildProcessingStatus() {
+    final statusText = isUploading
+        ? uploadStatus ?? '正在上传视频...'
+        : isProcessing
+        ? processStatus ?? '正在创建云端任务...'
+        : '正在创建本地剪辑任务...';
+
+    return Container(
+      width: double.infinity,
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: ClipAppleStyle.pageBackground,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: ClipAppleStyle.separator),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const CupertinoActivityIndicator(radius: 9),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  statusText,
+                  style: ClipAppleStyle.captionStyle.copyWith(
+                    color: ClipAppleStyle.label,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          if (isUploading && uploadProgress > 0) ...[
+            const SizedBox(height: 10),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(3),
+              child: LinearProgressIndicator(
+                value: uploadProgress,
+                minHeight: 5,
+                backgroundColor: ClipAppleStyle.separator,
+                valueColor: const AlwaysStoppedAnimation<Color>(
+                  ClipAppleStyle.primaryBlue,
+                ),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildActionButton({
+    required String title,
+    required IconData icon,
+    required Color color,
+    required bool disabled,
+    required VoidCallback onPressed,
+    String? badge,
+  }) {
+    return SizedBox(
+      height: 54,
+      child: CupertinoButton(
+        padding: EdgeInsets.zero,
+        color: color,
+        disabledColor: ClipAppleStyle.tertiaryLabel,
+        borderRadius: BorderRadius.circular(14),
+        onPressed: disabled ? null : onPressed,
+        child: Stack(
+          alignment: Alignment.center,
+          children: [
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(icon, color: Colors.white, size: 19),
+                const SizedBox(width: 7),
+                Text(
+                  title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 16,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ],
+            ),
+            if (badge != null)
+              Positioned(
+                top: 5,
+                right: 7,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 6,
+                    vertical: 2,
+                  ),
+                  decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: 0.24),
+                    borderRadius: BorderRadius.circular(7),
+                  ),
+                  child: Text(
+                    badge,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 10,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _buildPlaceholder() {
     return Container(
-      height: 180,
       width: double.infinity,
-      color: Colors.grey[300],
-      child: Column(
+      color: const Color(0xFF1C1C1E),
+      child: const Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          const Icon(Icons.video_library, size: 48, color: Colors.grey),
-          const SizedBox(height: 8),
+          Icon(Icons.video_library_rounded, size: 42, color: Colors.white54),
+          SizedBox(height: 8),
           Text(
-            _isInitialized ? '视频加载中...' : '暂无视频',
-            style: TextStyle(color: Colors.grey[600], fontSize: 14),
+            '视频加载中...',
+            style: TextStyle(color: Colors.white70, fontSize: 14),
           ),
         ],
       ),

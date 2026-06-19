@@ -14,7 +14,7 @@ import 'package:huji_app/store/task/video_segment_detect_task.dart';
 import 'package:huji_app/store/task/video_compress_task_manager.dart';
 import 'package:huji_app/store/task/video_upload_task_manager.dart';
 import 'package:huji_app/utils/app_error_utils.dart';
-import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import 'package:sqflite/sqflite.dart';
 import 'package:synchronized/synchronized.dart';
 import 'package:huji_app/services/telemetry_service.dart';
 

@@ -1,6 +1,8 @@
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:huji_app/api/models/autoclip/clip_models.dart';
 import 'package:huji_app/api/models/autoclip/video_models.dart';
+import 'package:huji_app/pages/clip/apple_clip_style.dart';
 import 'package:huji_app/pages/clip/types.dart';
 
 // 视频配置组件
@@ -75,35 +77,20 @@ class _VideoConfigWidgetState extends State<VideoConfigWidget> {
       );
     }
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        // 选项标题
-        const Padding(
-          padding: EdgeInsets.only(left: 16.0, top: 16.0),
-          child: Text(
-            '选项',
-            style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
-          ),
-        ),
-        // 可滚动的选项内容
-        Expanded(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.symmetric(horizontal: 20.0),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: configItems.map((item) {
-                // 检查是否应该显示此选项
-                if (item.visibleOn != null && !item.visibleOn!(_configValues)) {
-                  return const SizedBox.shrink();
-                }
+    final visibleItems = configItems
+        .where(
+          (item) => item.visibleOn == null || item.visibleOn!(_configValues),
+        )
+        .map(_buildConfigItem)
+        .toList();
 
-                return _buildConfigItem(item);
-              }).toList(),
-            ),
-          ),
-        ),
-      ],
+    return SingleChildScrollView(
+      padding: const EdgeInsets.only(top: 4, bottom: 24),
+      child: IosGroupedSection(
+        title: '剪辑参数',
+        footer: '本地剪辑会在设备上识别比赛回合，随后进入回合编辑页选择、排序并导出合并视频。',
+        children: visibleItems,
+      ),
     );
   }
 
@@ -119,28 +106,47 @@ class _VideoConfigWidgetState extends State<VideoConfigWidget> {
   }
 
   Widget _buildSelectItem(ConfigItem item) {
+    final options = item.selectOptions ?? [];
+    final children = <Object, Widget>{
+      for (final option in options)
+        option.value as Object: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 7),
+          child: Text(
+            option.label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              color: option.disabled
+                  ? ClipAppleStyle.tertiaryLabel
+                  : ClipAppleStyle.label,
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ),
+    };
+
     return Padding(
-      padding: const EdgeInsets.only(bottom: 16.0),
-      child: Row(
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(item.label, style: const TextStyle(fontSize: 16)),
-          const SizedBox(width: 16),
-          Expanded(
-            child: DropdownButton<dynamic>(
-              value: item.value,
-              isExpanded: true,
-              items:
-                  item.selectOptions?.map((option) {
-                    return DropdownMenuItem(
-                      value: option.value,
-                      child: Text(option.label),
-                    );
-                  }).toList() ??
-                  [],
-              onChanged: (value) {
-                if (value != null) {
-                  _updateValue(item.key, value);
-                }
+          _buildLabel(item),
+          const SizedBox(height: 10),
+          SizedBox(
+            width: double.infinity,
+            child: CupertinoSlidingSegmentedControl<Object>(
+              groupValue: item.value as Object,
+              children: children,
+              thumbColor: Colors.white,
+              backgroundColor: ClipAppleStyle.pageBackground,
+              onValueChanged: (value) {
+                if (value == null) return;
+                final selected = options.firstWhere(
+                  (option) => option.value == value,
+                );
+                if (selected.disabled) return;
+                _updateValue(item.key, value);
               },
             ),
           ),
@@ -151,23 +157,12 @@ class _VideoConfigWidgetState extends State<VideoConfigWidget> {
 
   Widget _buildSwitchItem(ConfigItem item) {
     return Padding(
-      padding: const EdgeInsets.only(bottom: 16.0),
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
       child: Row(
         children: [
-          Text(item.label, style: const TextStyle(fontSize: 16)),
-          if (item.tooltip != null) ...[
-            const SizedBox(width: 8),
-            Tooltip(
-              message: item.tooltip!,
-              child: const Icon(
-                Icons.help_outline,
-                size: 18,
-                color: Colors.grey,
-              ),
-            ),
-          ],
-          const Spacer(),
-          Switch(
+          Expanded(child: _buildLabel(item)),
+          Switch.adaptive(
+            activeThumbColor: ClipAppleStyle.primaryBlue,
             value: item.value as bool,
             onChanged: (value) => _updateValue(item.key, value),
           ),
@@ -181,50 +176,62 @@ class _VideoConfigWidgetState extends State<VideoConfigWidget> {
     final value = item.value as double;
 
     return Padding(
-      padding: const EdgeInsets.only(bottom: 16.0),
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
-              Text(item.label, style: const TextStyle(fontSize: 16)),
-              if (item.tooltip != null) ...[
-                const SizedBox(width: 8),
-                Tooltip(
-                  message: item.tooltip!,
-                  child: const Icon(
-                    Icons.help_outline,
-                    size: 18,
-                    color: Colors.grey,
-                  ),
+              Expanded(child: _buildLabel(item)),
+              Text(
+                value.toStringAsFixed(1),
+                style: ClipAppleStyle.captionStyle.copyWith(
+                  color: ClipAppleStyle.primaryBlue,
+                  fontWeight: FontWeight.w600,
                 ),
-              ],
+              ),
             ],
           ),
           const SizedBox(height: 8),
-          Row(
-            children: [
-              Expanded(
-                child: Slider(
-                  value: value,
-                  min: sliderConfig.min,
-                  max: sliderConfig.max,
-                  divisions: sliderConfig.divisions,
-                  label: value.toStringAsFixed(1),
-                  onChanged: (newValue) => _updateValue(item.key, newValue),
-                ),
-              ),
-              SizedBox(
-                width: 40,
-                child: Text(
-                  value.toStringAsFixed(1),
-                  textAlign: TextAlign.right,
-                ),
-              ),
-            ],
+          Slider.adaptive(
+            value: value.clamp(sliderConfig.min, sliderConfig.max).toDouble(),
+            min: sliderConfig.min,
+            max: sliderConfig.max,
+            divisions: sliderConfig.divisions,
+            activeColor: ClipAppleStyle.primaryBlue,
+            label: value.toStringAsFixed(1),
+            onChanged: (newValue) => _updateValue(item.key, newValue),
           ),
         ],
       ),
+    );
+  }
+
+  Widget _buildLabel(ConfigItem item) {
+    return Row(
+      children: [
+        Expanded(
+          child: Text(
+            item.label,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: ClipAppleStyle.bodyStyle.copyWith(
+              fontWeight: FontWeight.w500,
+            ),
+          ),
+        ),
+        if (item.tooltip != null) ...[
+          const SizedBox(width: 6),
+          Tooltip(
+            message: item.tooltip!,
+            child: const Icon(
+              Icons.info_outline,
+              size: 17,
+              color: ClipAppleStyle.tertiaryLabel,
+            ),
+          ),
+        ],
+      ],
     );
   }
 }

@@ -1,7 +1,9 @@
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:huji_app/api/models/autoclip/video_models.dart';
 import 'package:huji_app/models/video.dart';
+import 'package:huji_app/pages/clip/apple_clip_style.dart';
 import 'package:huji_app/pages/clip/types.dart';
 import 'package:huji_app/router/modules/clip.dart';
 import 'package:huji_app/store/video.dart';
@@ -29,12 +31,16 @@ class _ClipTypeSelectionPageState extends State<ClipTypeSelectionPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: Colors.white,
+      backgroundColor: ClipAppleStyle.pageBackground,
       appBar: AppBar(
-        backgroundColor: Colors.white,
+        backgroundColor: ClipAppleStyle.pageBackground,
         elevation: 0,
+        scrolledUnderElevation: 0,
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back, color: Colors.black87),
+          icon: const Icon(
+            CupertinoIcons.chevron_back,
+            color: ClipAppleStyle.primaryBlue,
+          ),
           onPressed: () {
             Throttles.throttle(
               'clip_type_back',
@@ -44,58 +50,56 @@ class _ClipTypeSelectionPageState extends State<ClipTypeSelectionPage> {
           },
         ),
         title: const Text(
-          '选择剪辑方式',
+          '新建剪辑',
           style: TextStyle(
-            color: Colors.black87,
-            fontWeight: FontWeight.bold,
-            fontSize: 20,
+            color: ClipAppleStyle.label,
+            fontWeight: FontWeight.w600,
+            fontSize: 17,
           ),
         ),
         centerTitle: true,
       ),
-      body: Padding(
-        padding: const EdgeInsets.all(24.0),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+      body: SafeArea(
+        top: false,
+        child: ListView(
+          padding: const EdgeInsets.only(top: 8, bottom: 28),
           children: [
-            // 标题和描述
-            const Text(
-              '选择剪辑方式',
-              style: TextStyle(
-                fontSize: 20,
-                fontWeight: FontWeight.bold,
-                color: Colors.black87,
+            const Padding(
+              padding: EdgeInsets.fromLTRB(20, 8, 20, 20),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('选择剪辑方式', style: ClipAppleStyle.largeTitleStyle),
+                  SizedBox(height: 8),
+                  Text(
+                    '从相册导入已有比赛，或直接用手机录制并实时检测回合。',
+                    style: ClipAppleStyle.captionStyle,
+                  ),
+                ],
               ),
             ),
-            const SizedBox(height: 8),
-            const Text(
-              '请选择您想要的剪辑方式',
-              style: TextStyle(fontSize: 14, color: Colors.grey),
-            ),
-            const SizedBox(height: 32),
-
-            // 边拍边剪辑选项
-            _buildClipTypeCard(
-              clipMode: ClipMode.recordAndClip,
-              title: '边拍边剪辑',
-              subtitle: '实时录制并剪辑视频',
-              icon: Icons.videocam,
-              color: Colors.purple,
-              description: '使用摄像头实时录制视频，同时进行片段标记和剪辑',
-              features: ['实时录制视频', '即时片段标记', '边拍边剪，效率更高', '适合现场比赛录制'],
-            ),
-
-            const SizedBox(height: 16),
-
-            // 已有视频剪辑选项
-            _buildClipTypeCard(
-              clipMode: ClipMode.existingVideo,
-              title: '已有视频剪辑',
-              subtitle: '剪辑本地视频文件',
-              icon: Icons.video_library,
-              color: Colors.blue,
-              description: '选择本地视频文件进行自动剪辑和片段提取',
-              features: ['支持多种视频格式', '智能片段识别', '批量处理能力', '云端和本地剪辑'],
+            IosGroupedSection(
+              title: '剪辑方式',
+              children: [
+                _buildClipTypeCard(
+                  clipMode: ClipMode.recordAndClip,
+                  title: '边拍边剪',
+                  subtitle: '录制时同步识别比赛回合',
+                  icon: Icons.videocam_rounded,
+                  color: ClipAppleStyle.purple,
+                  description: '适合现场比赛录制，结束后直接进入回合编辑和合并导出。',
+                  features: ['实时录制', '即时识别', '现场比赛'],
+                ),
+                _buildClipTypeCard(
+                  clipMode: ClipMode.existingVideo,
+                  title: '已有视频',
+                  subtitle: '从相册或文件选择比赛视频',
+                  icon: Icons.video_library_rounded,
+                  color: ClipAppleStyle.primaryBlue,
+                  description: '选择本地视频后自动检测回合，可继续精修片段顺序。',
+                  features: ['本地视频', '智能识别', '自动合并'],
+                ),
+              ],
             ),
           ],
         ),
@@ -112,7 +116,13 @@ class _ClipTypeSelectionPageState extends State<ClipTypeSelectionPage> {
     required String description,
     required List<String> features,
   }) {
-    return GestureDetector(
+    return IosNavigationTile(
+      icon: icon,
+      color: color,
+      title: title,
+      subtitle: subtitle,
+      description: description,
+      tags: features,
       onTap: () {
         Throttles.throttle(
           'clip_type_select_$clipMode',
@@ -120,97 +130,6 @@ class _ClipTypeSelectionPageState extends State<ClipTypeSelectionPage> {
           () => _selectClipType(clipMode),
         );
       },
-      child: Container(
-        padding: const EdgeInsets.all(20),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: Colors.grey[300]!),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.05),
-              blurRadius: 10,
-              offset: const Offset(0, 2),
-            ),
-          ],
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Container(
-                  decoration: BoxDecoration(
-                    color: color.withValues(alpha: 0.1),
-                    shape: BoxShape.circle,
-                  ),
-                  padding: const EdgeInsets.all(12),
-                  child: Icon(icon, color: color, size: 24),
-                ),
-                const SizedBox(width: 16),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        title,
-                        style: const TextStyle(
-                          fontSize: 18,
-                          fontWeight: FontWeight.bold,
-                          color: Colors.black87,
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        subtitle,
-                        style: TextStyle(fontSize: 14, color: Colors.grey[600]),
-                      ),
-                    ],
-                  ),
-                ),
-                Icon(
-                  Icons.arrow_forward_ios,
-                  color: Colors.grey[400],
-                  size: 16,
-                ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            Text(
-              description,
-              style: TextStyle(fontSize: 12, color: Colors.grey[500]),
-            ),
-            const SizedBox(height: 12),
-            // 功能特点列表
-            Wrap(
-              spacing: 8,
-              runSpacing: 4,
-              children: features
-                  .map(
-                    (feature) => Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 4,
-                      ),
-                      decoration: BoxDecoration(
-                        color: color.withValues(alpha: 0.1),
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: Text(
-                        feature,
-                        style: TextStyle(
-                          fontSize: 10,
-                          color: color,
-                          fontWeight: FontWeight.w500,
-                        ),
-                      ),
-                    ),
-                  )
-                  .toList(),
-            ),
-          ],
-        ),
-      ),
     );
   }
 

@@ -1,8 +1,10 @@
 import 'dart:io';
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:huji_app/models/video.dart';
+import 'package:huji_app/pages/clip/apple_clip_style.dart';
 import 'package:huji_app/router/modules/clip.dart';
 import 'package:huji_app/store/video.dart';
 import 'package:huji_app/utils/debounce/throttles.dart';
@@ -58,17 +60,17 @@ class _VideoClipProgressDialogState extends State<VideoClipProgressDialog> {
   Color _getStatusColor(TaskStatusEnum status) {
     switch (status) {
       case TaskStatusEnum.pending:
-        return Colors.orange;
+        return ClipAppleStyle.orange;
       case TaskStatusEnum.processing:
-        return Colors.blue;
+        return ClipAppleStyle.primaryBlue;
       case TaskStatusEnum.completed:
-        return Colors.green;
+        return ClipAppleStyle.green;
       case TaskStatusEnum.failed:
-        return Colors.red;
+        return CupertinoColors.systemRed;
       case TaskStatusEnum.paused:
-        return Colors.yellow;
+        return ClipAppleStyle.orange;
       case TaskStatusEnum.cancelled:
-        return Colors.grey;
+        return ClipAppleStyle.tertiaryLabel;
     }
   }
 
@@ -139,35 +141,41 @@ class _VideoClipProgressDialogState extends State<VideoClipProgressDialog> {
           builder: (context, state) {
             final currentTask = state.task ?? widget.task;
 
+            final statusColor = _getStatusColor(currentTask.status);
+
             return Dialog(
+              backgroundColor: Colors.transparent,
               shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(20),
+                borderRadius: BorderRadius.circular(22),
               ),
               child: Container(
                 width: 320,
-                padding: const EdgeInsets.all(24),
+                padding: const EdgeInsets.all(20),
+                decoration: BoxDecoration(
+                  color: ClipAppleStyle.sectionBackground,
+                  borderRadius: BorderRadius.circular(22),
+                  border: Border.all(color: ClipAppleStyle.separator),
+                ),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     // 标题
                     Row(
                       children: [
-                        Icon(
-                          Icons.cut,
-                          color: _getStatusColor(currentTask.status),
-                          size: 24,
+                        IosIconBadge(
+                          icon: CupertinoIcons.scissors,
+                          color: statusColor,
                         ),
                         const SizedBox(width: 12),
                         const Expanded(
                           child: Text(
                             '视频剪辑进度',
-                            style: TextStyle(
-                              fontSize: 18,
-                              fontWeight: FontWeight.bold,
-                            ),
+                            style: ClipAppleStyle.headlineStyle,
                           ),
                         ),
-                        IconButton(
+                        CupertinoButton(
+                          padding: EdgeInsets.zero,
+                          minimumSize: const Size(32, 32),
                           onPressed: () {
                             Throttles.throttle(
                               'video_clip_dialog_close_icon',
@@ -175,13 +183,11 @@ class _VideoClipProgressDialogState extends State<VideoClipProgressDialog> {
                               () => Navigator.of(context).pop(),
                             );
                           },
-                          icon: const Icon(
-                            Icons.close,
-                            size: 20,
-                            color: Colors.black87,
+                          child: const Icon(
+                            CupertinoIcons.xmark_circle_fill,
+                            size: 22,
+                            color: ClipAppleStyle.tertiaryLabel,
                           ),
-                          padding: EdgeInsets.zero,
-                          constraints: const BoxConstraints(),
                         ),
                       ],
                     ),
@@ -192,23 +198,26 @@ class _VideoClipProgressDialogState extends State<VideoClipProgressDialog> {
                       width: double.infinity,
                       height: 180,
                       decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(12),
-                        color: Colors.grey[100],
+                        borderRadius: BorderRadius.circular(16),
+                        color: ClipAppleStyle.pageBackground,
                       ),
                       child: state.isGeneratingThumbnail
                           ? const Center(
                               child: Column(
                                 mainAxisAlignment: MainAxisAlignment.center,
                                 children: [
-                                  CircularProgressIndicator(),
+                                  CupertinoActivityIndicator(),
                                   SizedBox(height: 8),
-                                  Text('生成缩略图中...'),
+                                  Text(
+                                    '生成缩略图中...',
+                                    style: ClipAppleStyle.captionStyle,
+                                  ),
                                 ],
                               ),
                             )
                           : state.thumbnailPath != null
                           ? ClipRRect(
-                              borderRadius: BorderRadius.circular(12),
+                              borderRadius: BorderRadius.circular(16),
                               child: Image.file(
                                 File(state.thumbnailPath!),
                                 fit: BoxFit.cover,
@@ -218,22 +227,22 @@ class _VideoClipProgressDialogState extends State<VideoClipProgressDialog> {
                             )
                           : Container(
                               decoration: BoxDecoration(
-                                borderRadius: BorderRadius.circular(12),
-                                color: Colors.grey[300],
+                                borderRadius: BorderRadius.circular(16),
+                                color: ClipAppleStyle.pageBackground,
                               ),
                               child: const Center(
                                 child: Column(
                                   mainAxisAlignment: MainAxisAlignment.center,
                                   children: [
                                     Icon(
-                                      Icons.video_file,
+                                      CupertinoIcons.video_camera,
                                       size: 48,
-                                      color: Colors.grey,
+                                      color: ClipAppleStyle.tertiaryLabel,
                                     ),
                                     SizedBox(height: 8),
                                     Text(
                                       '无法生成缩略图',
-                                      style: TextStyle(color: Colors.grey),
+                                      style: ClipAppleStyle.captionStyle,
                                     ),
                                   ],
                                 ),
@@ -245,9 +254,8 @@ class _VideoClipProgressDialogState extends State<VideoClipProgressDialog> {
                     // 文件名
                     Text(
                       currentTask.name,
-                      style: const TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w500,
+                      style: ClipAppleStyle.bodyStyle.copyWith(
+                        fontWeight: FontWeight.w600,
                       ),
                       textAlign: TextAlign.center,
                       maxLines: 2,
@@ -266,15 +274,15 @@ class _VideoClipProgressDialogState extends State<VideoClipProgressDialog> {
                               _getStatusText(currentTask.status),
                               style: TextStyle(
                                 fontSize: 14,
-                                fontWeight: FontWeight.w500,
-                                color: _getStatusColor(currentTask.status),
+                                fontWeight: FontWeight.w600,
+                                color: statusColor,
                               ),
                             ),
                             Text(
                               '${(currentTask.progress * 100).toStringAsFixed(0)}%',
-                              style: const TextStyle(
-                                fontSize: 14,
-                                fontWeight: FontWeight.w500,
+                              style: ClipAppleStyle.captionStyle.copyWith(
+                                color: ClipAppleStyle.label,
+                                fontWeight: FontWeight.w600,
                               ),
                             ),
                           ],
@@ -283,9 +291,10 @@ class _VideoClipProgressDialogState extends State<VideoClipProgressDialog> {
                         LinearProgressIndicator(
                           value: currentTask.progress,
                           minHeight: 8,
-                          backgroundColor: Colors.grey[200],
+                          borderRadius: BorderRadius.circular(999),
+                          backgroundColor: ClipAppleStyle.separator,
                           valueColor: AlwaysStoppedAnimation<Color>(
-                            _getStatusColor(currentTask.status),
+                            statusColor,
                           ),
                         ),
                         const SizedBox(height: 8),
@@ -294,10 +303,7 @@ class _VideoClipProgressDialogState extends State<VideoClipProgressDialog> {
                             currentTask.status,
                             currentTask.progress,
                           ),
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: Colors.grey[600],
-                          ),
+                          style: ClipAppleStyle.captionStyle,
                           textAlign: TextAlign.center,
                         ),
                       ],
@@ -308,7 +314,10 @@ class _VideoClipProgressDialogState extends State<VideoClipProgressDialog> {
                     if (currentTask.status == TaskStatusEnum.completed)
                       SizedBox(
                         width: double.infinity,
-                        child: ElevatedButton(
+                        child: CupertinoButton(
+                          padding: const EdgeInsets.symmetric(vertical: 12),
+                          color: ClipAppleStyle.primaryBlue,
+                          borderRadius: BorderRadius.circular(12),
                           onPressed: () {
                             Throttles.throttle(
                               'video_clip_dialog_play',
@@ -340,26 +349,24 @@ class _VideoClipProgressDialogState extends State<VideoClipProgressDialog> {
                               },
                             );
                           },
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: Colors.green,
-                            foregroundColor: Colors.white,
-                            padding: const EdgeInsets.symmetric(vertical: 12),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(8),
-                            ),
-                          ),
                           child: Text(
                             currentTask is VideoSegmentDetectTask
-                                ? '编辑视频'
+                                ? '进入回合剪辑'
                                 : '播放',
-                            style: TextStyle(fontWeight: FontWeight.bold),
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontWeight: FontWeight.w700,
+                            ),
                           ),
                         ),
                       )
                     else if (currentTask.status == TaskStatusEnum.failed)
                       SizedBox(
                         width: double.infinity,
-                        child: ElevatedButton(
+                        child: CupertinoButton(
+                          padding: const EdgeInsets.symmetric(vertical: 12),
+                          color: CupertinoColors.systemRed,
+                          borderRadius: BorderRadius.circular(12),
                           onPressed: () {
                             Throttles.throttle(
                               'video_clip_dialog_retry',
@@ -370,40 +377,30 @@ class _VideoClipProgressDialogState extends State<VideoClipProgressDialog> {
                               },
                             );
                           },
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: Colors.red,
-                            foregroundColor: Colors.white,
-                            padding: const EdgeInsets.symmetric(vertical: 12),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(8),
-                            ),
-                          ),
                           child: const Text(
                             '重试',
-                            style: TextStyle(fontWeight: FontWeight.bold),
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontWeight: FontWeight.w700,
+                            ),
                           ),
                         ),
                       )
                     else
                       SizedBox(
                         width: double.infinity,
-                        child: ElevatedButton(
+                        child: CupertinoButton(
+                          padding: const EdgeInsets.symmetric(vertical: 12),
+                          color: ClipAppleStyle.pageBackground,
+                          borderRadius: BorderRadius.circular(12),
                           onPressed: () {
                             Navigator.of(context).pop();
                           },
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: Colors.grey[300],
-                            foregroundColor: Colors.grey[700],
-                            padding: const EdgeInsets.symmetric(vertical: 12),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(8),
-                            ),
-                          ),
-                          child: Text(
+                          child: const Text(
                             '关闭',
                             style: TextStyle(
-                              fontWeight: FontWeight.bold,
-                              color: Colors.grey[700],
+                              fontWeight: FontWeight.w700,
+                              color: ClipAppleStyle.secondaryLabel,
                             ),
                           ),
                         ),

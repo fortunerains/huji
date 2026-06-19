@@ -36,11 +36,8 @@ class StorageService {
     final tempDir = await path_provider.getTemporaryDirectory();
     final cacheDir = await path_provider.getApplicationCacheDirectory();
     Directory? externalDir;
-    try {
+    if (Platform.isAndroid) {
       externalDir = await path_provider.getExternalStorageDirectory();
-    } on UnimplementedError {
-      // Linux desktop does not implement getExternalStoragePath.
-      externalDir = null;
     }
 
     _instance!._appDir = appDir;

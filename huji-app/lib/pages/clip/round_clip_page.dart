@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:get/get_rx/src/rx_workers/utils/debouncer.dart';
@@ -16,12 +17,12 @@ import '../../api/api_manager.dart';
 import '../../models/autoclip_models.dart';
 import '../../models/ffmpeg.dart';
 import '../../models/video.dart';
-import '../../widgets/common_app_bar_with_tabs.dart';
 import '../../widgets/multi_video_player/bloc/multi_video_player_bloc.dart';
 import '../../widgets/multi_video_player/bloc/multi_video_player_state.dart';
 import '../../widgets/multi_video_player/bloc_multi_video_player_widget.dart';
 import '../../widgets/video_export_quality_dialog.dart';
 import '../../widgets/video_save_progress_dialog.dart';
+import 'apple_clip_style.dart';
 import 'bloc/round_clip_bloc.dart';
 import 'bloc/round_clip_event.dart';
 import 'bloc/round_clip_state.dart';
@@ -122,46 +123,72 @@ class _RoundClipPageState extends State<RoundClipPage>
           ),
         ],
         child: Scaffold(
-          appBar: CommonAppBar(
-            title: '回合剪辑',
-            leftWidget: Row(
-              children: [
-                IconButton(
-                  icon: const Icon(Icons.arrow_back),
-                  onPressed: () {
-                    // 使用 pop 返回上一页，如果无法 pop 则导航到任务页面
-                    if (context.canPop()) {
-                      context.pop();
-                    } else {
-                      context.go(MainRoute.mainTask);
-                    }
-                  },
-                ),
-              ],
+          backgroundColor: ClipAppleStyle.pageBackground,
+          appBar: AppBar(
+            backgroundColor: ClipAppleStyle.pageBackground,
+            elevation: 0,
+            scrolledUnderElevation: 0,
+            centerTitle: false,
+            leading: IconButton(
+              icon: const Icon(
+                CupertinoIcons.chevron_back,
+                color: ClipAppleStyle.primaryBlue,
+              ),
+              onPressed: () {
+                if (context.canPop()) {
+                  context.pop();
+                } else {
+                  context.go(MainRoute.mainTask);
+                }
+              },
             ),
-            rightWidget: Row(
-              children: [
-                BlocBuilder<RoundClipBloc, RoundClipState>(
-                  buildWhen: (previous, current) {
-                    // 只在保存状态变化时重建
-                    return previous.isSaving != current.isSaving;
-                  },
-                  builder: (context, state) {
-                    return TextButton(
-                      onPressed: state.isSaving ? null : _saveVideoLocally,
-                      child: Row(
-                        children: [
-                          Text(
-                            state.isSaving ? '导出中...' : '导出',
-                            style: const TextStyle(fontSize: 14),
+            title: const Text(
+              '回合剪辑',
+              style: TextStyle(
+                color: ClipAppleStyle.label,
+                fontSize: 20,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            actions: [
+              BlocBuilder<RoundClipBloc, RoundClipState>(
+                buildWhen: (previous, current) {
+                  return previous.isSaving != current.isSaving ||
+                      previous.videoRecord != current.videoRecord;
+                },
+                builder: (context, state) {
+                  final canExport =
+                      !state.isSaving && state.playBallSegments.isNotEmpty;
+                  return CupertinoButton(
+                    padding: const EdgeInsets.symmetric(horizontal: 14),
+                    minimumSize: Size.zero,
+                    onPressed: canExport ? _saveVideoLocally : null,
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          CupertinoIcons.square_arrow_up,
+                          size: 18,
+                          color: canExport
+                              ? ClipAppleStyle.primaryBlue
+                              : ClipAppleStyle.tertiaryLabel,
+                        ),
+                        const SizedBox(width: 4),
+                        Text(
+                          state.isSaving ? '导出中' : '导出',
+                          style: TextStyle(
+                            color: canExport
+                                ? ClipAppleStyle.primaryBlue
+                                : ClipAppleStyle.tertiaryLabel,
+                            fontWeight: FontWeight.w600,
                           ),
-                        ],
-                      ),
-                    );
-                  },
-                ),
-              ],
-            ),
+                        ),
+                      ],
+                    ),
+                  );
+                },
+              ),
+            ],
           ),
           body: BlocBuilder<RoundClipBloc, RoundClipState>(
             buildWhen: (previous, current) {
@@ -172,19 +199,16 @@ class _RoundClipPageState extends State<RoundClipPage>
             },
             builder: (context, state) {
               if (state.isLoading) {
-                return const Center(child: CircularProgressIndicator());
+                return const Center(child: CupertinoActivityIndicator());
               }
 
               return SingleChildScrollView(
+                padding: const EdgeInsets.only(bottom: 24),
                 child: Column(
                   children: [
-                    // 视频预览区域
                     _buildVideoPreview(),
-
-                    // 回合选择区域
+                    _buildSummarySection(state),
                     _buildRoundSelection(),
-
-                    // 操作按钮区域
                     _buildActionButtons(),
                   ],
                 ),
@@ -205,14 +229,21 @@ class _RoundClipPageState extends State<RoundClipPage>
       },
       builder: (context, state) {
         return Container(
-          height: 200,
-          margin: const EdgeInsets.all(16),
+          height: 210,
+          margin: const EdgeInsets.fromLTRB(16, 8, 16, 16),
           decoration: BoxDecoration(
             color: Colors.black,
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(18),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: 0.12),
+                blurRadius: 18,
+                offset: const Offset(0, 8),
+              ),
+            ],
           ),
           child: ClipRRect(
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(18),
             child: state.videoRecord != null
                 ? Stack(
                     children: [
@@ -231,7 +262,7 @@ class _RoundClipPageState extends State<RoundClipPage>
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
                         Icon(
-                          Icons.video_library,
+                          CupertinoIcons.video_camera,
                           size: 48,
                           color: Colors.grey[600],
                         ),
@@ -250,6 +281,87 @@ class _RoundClipPageState extends State<RoundClipPage>
         );
       },
     );
+  }
+
+  Widget _buildSummarySection(RoundClipState state) {
+    if (state.videoRecord == null) {
+      return const SizedBox.shrink();
+    }
+
+    final rounds = state.playBallSegments;
+    final favorites = state.favoriteSegments;
+    final totalDuration = rounds.fold<double>(
+      0,
+      (sum, segment) => sum + segment.endSeconds - segment.startSeconds,
+    );
+
+    return Container(
+      margin: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+      decoration: BoxDecoration(
+        color: ClipAppleStyle.sectionBackground,
+        borderRadius: ClipAppleStyle.sectionRadius,
+        border: Border.all(color: ClipAppleStyle.separator),
+      ),
+      child: Row(
+        children: [
+          _buildSummaryMetric(
+            label: '回合',
+            value: '${rounds.length}',
+            color: ClipAppleStyle.primaryBlue,
+          ),
+          _buildMetricDivider(),
+          _buildSummaryMetric(
+            label: '集锦时长',
+            value: _formatSummaryDuration(totalDuration),
+            color: ClipAppleStyle.green,
+          ),
+          _buildMetricDivider(),
+          _buildSummaryMetric(
+            label: '收藏',
+            value: '${favorites.length}',
+            color: ClipAppleStyle.orange,
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildSummaryMetric({
+    required String label,
+    required String value,
+    required Color color,
+  }) {
+    return Expanded(
+      child: Column(
+        children: [
+          Text(
+            value,
+            style: TextStyle(
+              color: color,
+              fontSize: 20,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(label, style: ClipAppleStyle.captionStyle),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildMetricDivider() {
+    return Container(width: 1, height: 34, color: ClipAppleStyle.separator);
+  }
+
+  String _formatSummaryDuration(double seconds) {
+    final totalSeconds = seconds.round();
+    final minutes = totalSeconds ~/ 60;
+    final remainingSeconds = totalSeconds % 60;
+    if (minutes > 0) {
+      return '$minutes:${remainingSeconds.toString().padLeft(2, '0')}';
+    }
+    return '${remainingSeconds}s';
   }
 
   /// 构建回合选择区域
@@ -296,7 +408,7 @@ class _RoundClipPageState extends State<RoundClipPage>
     return _buildRoundsSection(
       title: '全部回合',
       segments: playBallSegments,
-      themeColor: Colors.blue,
+      themeColor: ClipAppleStyle.primaryBlue,
       showStarIcon: false,
       isFavoriteList: false,
       onTapTitle: _showAllRoundsDialog,
@@ -315,9 +427,9 @@ class _RoundClipPageState extends State<RoundClipPage>
               Tooltip(
                 message: '长按拖动可调整顺序',
                 child: Icon(
-                  Icons.drag_handle,
+                  CupertinoIcons.line_horizontal_3,
                   size: 18,
-                  color: Colors.grey[600],
+                  color: ClipAppleStyle.secondaryLabel,
                 ),
               ),
               const SizedBox(width: 8),
@@ -325,8 +437,8 @@ class _RoundClipPageState extends State<RoundClipPage>
               Tooltip(
                 message: hasCurrentSegment ? '删除当前回合' : '',
                 child: IconButton(
-                  icon: const Icon(Icons.delete_outline, size: 20),
-                  color: Colors.red,
+                  icon: const Icon(CupertinoIcons.trash, size: 20),
+                  color: CupertinoColors.systemRed,
                   onPressed: hasCurrentSegment
                       ? () {
                           _roundClipBloc.add(
@@ -342,10 +454,12 @@ class _RoundClipPageState extends State<RoundClipPage>
                 message: isCurrentFavorite ? '取消收藏' : '收藏当前回合',
                 child: IconButton(
                   icon: Icon(
-                    isCurrentFavorite ? Icons.star : Icons.star_border,
+                    isCurrentFavorite
+                        ? CupertinoIcons.star_fill
+                        : CupertinoIcons.star,
                     size: 20,
                   ),
-                  color: Colors.orange,
+                  color: ClipAppleStyle.orange,
                   onPressed: () {
                     _roundClipBloc.add(
                       const ToggleCurrentPlayingSegmentFavoriteEvent(),
@@ -810,7 +924,7 @@ class _RoundClipPageState extends State<RoundClipPage>
     return _buildRoundsSection(
       title: '收藏回合',
       segments: favoriteSegments,
-      themeColor: Colors.orange,
+      themeColor: ClipAppleStyle.orange,
       showStarIcon: true,
       isFavoriteList: true,
       onTapTitle: _showFavoriteRoundsDialog,
@@ -829,9 +943,9 @@ class _RoundClipPageState extends State<RoundClipPage>
               Tooltip(
                 message: '长按拖动可调整顺序',
                 child: Icon(
-                  Icons.drag_handle,
+                  CupertinoIcons.line_horizontal_3,
                   size: 18,
-                  color: Colors.grey[600],
+                  color: ClipAppleStyle.secondaryLabel,
                 ),
               ),
               const SizedBox(width: 8),
@@ -839,8 +953,8 @@ class _RoundClipPageState extends State<RoundClipPage>
               Tooltip(
                 message: isCurrentFavorite ? '从收藏中移除' : '',
                 child: IconButton(
-                  icon: const Icon(Icons.delete_outline, size: 20),
-                  color: Colors.red,
+                  icon: const Icon(CupertinoIcons.trash, size: 20),
+                  color: CupertinoColors.systemRed,
                   onPressed: isCurrentFavorite
                       ? () {
                           _roundClipBloc.add(
@@ -868,42 +982,43 @@ class _RoundClipPageState extends State<RoundClipPage>
     Widget? emptyView,
     Widget? actionButton,
   }) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        // 标题和展开按钮
-        Container(
-          padding: const EdgeInsets.symmetric(vertical: 8),
-          child: Row(
+    return Container(
+      padding: const EdgeInsets.fromLTRB(16, 12, 12, 14),
+      decoration: BoxDecoration(
+        color: ClipAppleStyle.sectionBackground,
+        borderRadius: ClipAppleStyle.sectionRadius,
+        border: Border.all(color: ClipAppleStyle.separator),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
             children: [
               Expanded(
-                child: GestureDetector(
-                  onTap: onTapTitle,
+                child: CupertinoButton(
+                  padding: EdgeInsets.zero,
+                  minimumSize: Size.zero,
+                  alignment: Alignment.centerLeft,
+                  onPressed: onTapTitle,
                   child: Row(
                     children: [
-                      Text(
-                        title,
-                        style: const TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
+                      Text(title, style: ClipAppleStyle.headlineStyle),
                       const SizedBox(width: 8),
                       Container(
                         padding: const EdgeInsets.symmetric(
-                          horizontal: 6,
-                          vertical: 2,
+                          horizontal: 7,
+                          vertical: 3,
                         ),
                         decoration: BoxDecoration(
-                          color: themeColor.withValues(alpha: 0.2),
-                          borderRadius: BorderRadius.circular(8),
+                          color: themeColor.withValues(alpha: 0.13),
+                          borderRadius: BorderRadius.circular(9),
                         ),
                         child: Text(
                           '${segments.length}',
                           style: TextStyle(
-                            fontSize: 10,
-                            color: themeColor.withValues(alpha: 0.8),
-                            fontWeight: FontWeight.w500,
+                            fontSize: 11,
+                            color: themeColor,
+                            fontWeight: FontWeight.w700,
                           ),
                         ),
                       ),
@@ -912,29 +1027,29 @@ class _RoundClipPageState extends State<RoundClipPage>
                 ),
               ),
               if (actionButton != null) actionButton,
-              if (actionButton != null) const SizedBox(width: 8),
-              GestureDetector(
-                onTap: onTapTitle,
-                child: Icon(
-                  Icons.open_in_full,
-                  size: 20,
-                  color: Colors.grey[600],
+              CupertinoButton(
+                padding: const EdgeInsets.symmetric(horizontal: 4),
+                minimumSize: Size.zero,
+                onPressed: onTapTitle,
+                child: const Icon(
+                  CupertinoIcons.arrow_up_left_arrow_down_right,
+                  size: 18,
+                  color: ClipAppleStyle.secondaryLabel,
                 ),
               ),
             ],
           ),
-        ),
-
-        // 回合列表 - 只显示收起状态
-        segments.isEmpty && emptyView != null
-            ? emptyView
-            : _buildCollapsedRoundsList(
-                segments,
-                themeColor: themeColor,
-                showStarIcon: showStarIcon,
-                isFavoriteList: isFavoriteList,
-              ),
-      ],
+          const SizedBox(height: 10),
+          segments.isEmpty && emptyView != null
+              ? emptyView
+              : _buildCollapsedRoundsList(
+                  segments,
+                  themeColor: themeColor,
+                  showStarIcon: showStarIcon,
+                  isFavoriteList: isFavoriteList,
+                ),
+        ],
+      ),
     );
   }
 
@@ -957,18 +1072,19 @@ class _RoundClipPageState extends State<RoundClipPage>
         decoration: BoxDecoration(
           color: Colors.grey[50],
           borderRadius: BorderRadius.circular(8),
-          border: Border.all(color: Colors.grey[300]!),
+          border: Border.all(color: ClipAppleStyle.separator),
         ),
         child: const Center(
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Icon(Icons.star_border, size: 24, color: Colors.grey),
-              SizedBox(height: 4),
-              Text(
-                '暂无收藏回合',
-                style: TextStyle(color: Colors.grey, fontSize: 12),
+              Icon(
+                CupertinoIcons.star,
+                size: 24,
+                color: ClipAppleStyle.tertiaryLabel,
               ),
+              SizedBox(height: 4),
+              Text('暂无收藏回合', style: ClipAppleStyle.captionStyle),
             ],
           ),
         ),
@@ -978,25 +1094,80 @@ class _RoundClipPageState extends State<RoundClipPage>
 
   /// 构建操作按钮区域
   Widget _buildActionButtons() {
-    return Padding(
-      padding: const EdgeInsets.all(16),
-      child: Row(
-        children: [
-          const SizedBox(width: 16),
-          Expanded(
-            child: ElevatedButton.icon(
-              onPressed: _startEditing,
-              icon: const Icon(Icons.content_cut),
-              label: const Text('编辑回合'),
-              style: ElevatedButton.styleFrom(
-                padding: const EdgeInsets.symmetric(vertical: 12),
-                backgroundColor: Colors.blue,
-                foregroundColor: Colors.white,
+    return BlocBuilder<RoundClipBloc, RoundClipState>(
+      buildWhen: (previous, current) {
+        return previous.isSaving != current.isSaving ||
+            previous.videoRecord != current.videoRecord;
+      },
+      builder: (context, state) {
+        final canExport = !state.isSaving && state.playBallSegments.isNotEmpty;
+        return Padding(
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+          child: Row(
+            children: [
+              Expanded(
+                child: CupertinoButton(
+                  padding: const EdgeInsets.symmetric(vertical: 13),
+                  color: ClipAppleStyle.sectionBackground,
+                  disabledColor: ClipAppleStyle.sectionBackground,
+                  borderRadius: BorderRadius.circular(12),
+                  onPressed: _startEditing,
+                  child: const Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(
+                        CupertinoIcons.scissors,
+                        size: 18,
+                        color: ClipAppleStyle.primaryBlue,
+                      ),
+                      SizedBox(width: 6),
+                      Text(
+                        '编辑回合',
+                        style: TextStyle(
+                          color: ClipAppleStyle.primaryBlue,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
               ),
-            ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: CupertinoButton(
+                  padding: const EdgeInsets.symmetric(vertical: 13),
+                  color: ClipAppleStyle.primaryBlue,
+                  disabledColor: ClipAppleStyle.separator,
+                  borderRadius: BorderRadius.circular(12),
+                  onPressed: canExport ? _saveVideoLocally : null,
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(
+                        CupertinoIcons.square_arrow_down,
+                        size: 18,
+                        color: canExport
+                            ? Colors.white
+                            : ClipAppleStyle.tertiaryLabel,
+                      ),
+                      const SizedBox(width: 6),
+                      Text(
+                        state.isSaving ? '导出中' : '导出集锦',
+                        style: TextStyle(
+                          color: canExport
+                              ? Colors.white
+                              : ClipAppleStyle.tertiaryLabel,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
           ),
-        ],
-      ),
+        );
+      },
     );
   }
 

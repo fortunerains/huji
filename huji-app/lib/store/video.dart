@@ -9,7 +9,7 @@ import 'package:huji_app/store/task/task_manager.dart';
 import 'package:huji_app/utils/app_error_utils.dart';
 import 'package:huji_app/utils/json_utils.dart';
 import 'package:huji_app/utils/logger_utils.dart';
-import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import 'package:sqflite/sqflite.dart';
 import 'package:synchronized/synchronized.dart';
 
 class LocalVideoStorage extends ChangeNotifier {

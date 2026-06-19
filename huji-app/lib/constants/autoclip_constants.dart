@@ -61,8 +61,7 @@ class AutoclipConstants {
     badmintonModelName,
   ];
 
-  // static const String modelDirName = 'assets/models';
-  static const String modelDirName = 'models';
+  static const String modelDirName = 'assets/models';
 
   static const Map<String, String> modelNamePathMapping = {
     pingPongModelName: '$modelDirName/ping_pong_singles.tflite',
